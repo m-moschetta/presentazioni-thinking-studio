@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mario Moschetta — Edison GenAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+<style>
+  /* ─── RESET & SHELL ─────────────────────────────── */
+  *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+  html, body { width:100%; height:100%; background:#1a1a1a; overflow:hidden; }
+  ::selection { background:#FF2D00; color:#fff; }
+
+  :root {
+    --bg:      #FFFEF2;
+    --black:   #1a1a1a;
+    --red:     #FF2D00;
+    --muted:   #666;
+    --dimmed:  #aaa;
+    --b:       3px solid #1a1a1a;
+    --sans:    'DM Sans', sans-serif;
+    --serif:   'Playfair Display', Georgia, serif;
+    --W: 1920px;   /* canvas width  */
+    --H: 1080px;   /* canvas height */
+  }
+
+  /* Shell centers the fixed-size canvas */
+  .shell {
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Fixed 1920×1080 canvas — scaled by JS */
+  .deck {
+    position: relative;
+    width: var(--W); height: var(--H);
+    background: var(--bg);
+    transform-origin: center center;
+    transform: scale(var(--s, 1));
+    overflow: hidden;
+    border: var(--b);
+    flex-shrink: 0;
+  }
+
+  /* ─── SLIDES ────────────────────────────────────── */
+  .slide {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+    background: var(--bg);
+    padding: 0 80px 0 92px;   /* 80px right, 92px = 80 + 12 stripe */
+    opacity: 0; transition: opacity 0.3s ease;
+  }
+  .slide.active   { display:flex; opacity:1; }
+  .slide.fade-out { display:flex; opacity:0; }
+  /* Red left stripe */
+  .slide::before { content:''; position:absolute; left:0; top:0; width:10px; height:100%; background:var(--red); }
+
+  /* ─── TYPOGRAPHY ────────────────────────────────── */
+  .t-label    { font:700 17px/1 var(--sans); letter-spacing:.2em; color:var(--red); text-transform:uppercase; }
+  .t-overline { font:700 15px/1 var(--sans); letter-spacing:.25em; color:var(--muted); text-transform:uppercase; }
+  .t-h1       { font:700 64px/1.02 var(--serif); color:var(--black); }
+  .t-h2       { font:700 italic 56px/1.05 var(--serif); color:var(--black); }
+  .t-h3       { font:700 26px/1.3 var(--sans); color:var(--black); }
+  .t-body     { font:400 22px/1.65 var(--sans); color:#444; }
+  .t-caption  { font:400 18px/1.4 var(--sans); color:var(--muted); }
+  .t-stat     { font:700 italic 80px/1 var(--serif); color:var(--red); }
+
+  /* ─── SHARED COMPONENTS ─────────────────────────── */
+  .divider-h { border-top: var(--b); }
+
+  .bcard {
+    border: var(--b); background: var(--bg);
+    padding: 32px 30px 32px 36px; position:relative; overflow:hidden;
+    transition: background .15s, color .15s, transform .12s, box-shadow .12s;
+  }
+  .bcard:hover { background:var(--black); transform:translate(-4px,-4px); box-shadow:7px 7px 0 var(--red); }
+  .bcard:hover .t-body    { color:#ccc; }
+  .bcard:hover .t-overline{ color:#aaa; }
+  .bcard:hover .t-h3      { color:var(--bg); }
+
+  .bbtn {
+    font:700 18px/1 var(--sans); letter-spacing:.05em;
+    padding:13px 26px; border:var(--b);
+    background:var(--black); color:var(--bg); cursor:pointer;
+    transition:background .15s, transform .12s, box-shadow .12s;
+    white-space:nowrap;
+  }
+  .bbtn:hover { background:var(--red); border-color:var(--red); transform:translate(-2px,-2px); box-shadow:4px 4px 0 var(--black); }
+
+  /* ─── NAV ────────────────────────────────────────── */
+  .controls {
+    position:absolute; bottom:22px; left:50%; transform:translateX(-50%);
+    display:flex; align-items:center; gap:14px; z-index:50;
+  }
+  .ctrl-btn { width:46px; height:46px; border:var(--b); background:var(--bg); color:var(--black); font-size:20px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:background .15s,color .15s; }
+  .ctrl-btn:hover { background:var(--black); color:var(--bg); }
+  .dots { display:flex; gap:10px; align-items:center; }
+  .dot { width:12px; height:12px; border:var(--b); background:transparent; cursor:pointer; transition:background .2s; }
+  .dot.active { background:var(--black); }
+  .slide-num { position:absolute; top:16px; right:26px; font:600 16px/1 var(--sans); color:var(--dimmed); letter-spacing:.1em; z-index:50; }
+
+  /* ═══════════════════════════════════════════════ */
+  /* SLIDE 1 — Bio + Timeline                        */
+  /* ═══════════════════════════════════════════════ */
+  .s1-layout { flex:1; display:flex; gap:0; min-height:0; }
+  .s1-main   { flex:1; display:flex; flex-direction:column; min-width:0; padding-right:40px; }
+  .s1-img-panel { width:340px; flex-shrink:0; border-left:var(--b); overflow:hidden; }
+  .s1-img-panel img { width:100%; height:100%; object-fit:cover; object-position:top center; display:block; }
+  .s1-header { display:flex; align-items:center; gap:34px; padding:44px 0 28px; }
+  .s1-avatar { width:110px; height:110px; border:var(--b); object-fit:cover; object-position:top center; flex-shrink:0; }
+  .s1-name   { font:700 64px/1 var(--serif); color:var(--black); }
+  .s1-sub    { font:500 20px/1 var(--sans); color:var(--muted); margin-top:8px; }
+  .s1-sub em { font-family:var(--serif); font-style:italic; color:var(--red); }
+  .s1-footer { position:absolute; bottom:32px; right:68px; font:400 17px/1 var(--sans); color:var(--dimmed); letter-spacing:.1em; }
+
+  /* Timeline — tutti i label sotto, font leggibili su proiettore */
+  .tl-wrap { flex:1; display:flex; flex-direction:column; justify-content:center; padding-bottom:64px; }
+  .tl-sec  { margin-bottom:28px; }
+  .timeline { position:relative; display:flex; align-items:flex-start; padding-top:20px; }
+  /* Track line: posizionata a 20px dall'alto (centrata sul dot da 26px = 13px) */
+  .tl-track { position:absolute; left:0; right:0; top:33px; height:4px; background:var(--black); opacity:.18; }
+  .tl-nodes { display:flex; width:100%; position:relative; z-index:2; }
+  /* Ogni nodo occupa 1/8 della larghezza — niente posizionamento assoluto */
+  .tl-node  { flex:1; display:flex; flex-direction:column; align-items:center; gap:22px; }
+  /* Dot */
+  .tl-dot {
+    width:26px; height:26px; border:3px solid var(--black);
+    background:var(--bg); flex-shrink:0; position:relative;
+  }
+  .tl-dot::after { content:''; position:absolute; inset:22%; background:var(--muted); }
+  /* Dot corrente: quadrato rosso pieno più grande */
+  .tl-dot.cur {
+    width:34px; height:34px; background:var(--red); border-color:var(--red);
+    margin-top:-4px; /* compensa altezza extra per allineamento ottico */
+  }
+  .tl-dot.cur::after { display:none; }
+  /* Label: occupa tutta la larghezza del nodo, centrata */
+  .tl-lbl { display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px; width:100%; padding:0 6px; }
+  .tl-yr { font:700 20px/1 var(--sans); color:var(--red); }
+  .tl-nm { font:700 24px/1.2 var(--sans); color:var(--black); }
+  .tl-nm.bold { color:var(--red); font-size:26px; letter-spacing:-.02em; }
+  .tl-dt { font:400 18px/1.3 var(--sans); color:var(--muted); }
+
+  /* ═══════════════════════════════════════════════ */
+  /* SLIDE 2 — L'AI nella mia vita                   */
+  /* ═══════════════════════════════════════════════ */
+  .s2-header { padding:44px 0 0; }
+  .s2-wrap { flex:1; display:flex; gap:0; border-top:var(--b); margin-top:20px; margin-bottom:56px; min-height:0; }
+  .s2-grid {
+    flex:1; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; min-height:0;
+  }
+  .s2-img-col { width:300px; flex-shrink:0; border-left:var(--b); overflow:hidden; }
+  .s2-img-col img { width:100%; height:100%; object-fit:cover; display:block; }
+  .s2-grid .bcard { border-right:var(--b); border-bottom:var(--b); border-top:none; border-left:none; border-radius:0; }
+  .s2-grid .bcard:nth-child(2) { border-right:none; }
+  .s2-grid .bcard:nth-child(3) { border-bottom:none; }
+  .s2-grid .bcard:nth-child(4) { border-right:none; border-bottom:none; }
+  .s2-footer { position:absolute; bottom:28px; left:78px; right:68px; text-align:center; font:italic 20px/1 var(--serif); color:var(--muted); }
+
+  /* ═══════════════════════════════════════════════ */
+  /* SLIDE 3 — Way2IELTS                             */
+  /* ═══════════════════════════════════════════════ */
+  .s3-header { padding:44px 0 0; flex-shrink:0; }
+  .s3-feat-grid {
+    flex:1; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr;
+    border-top:var(--b); margin-top:20px; margin-bottom:18px; min-height:0;
+  }
+  .feat-card {
+    border-right:var(--b); border-bottom:var(--b);
+    padding:34px 40px 44px; display:flex; flex-direction:column; gap:14px;
+    position:relative; overflow:hidden;
+    transition:background .15s, transform .12s, box-shadow .12s;
+  }
+  .feat-card:nth-child(2n) { border-right:none; }
+  .feat-card:nth-child(3), .feat-card:nth-child(4) { border-bottom:none; }
+  .feat-card.demo { cursor:pointer; border-left:4px solid var(--red); }
+  .feat-card.demo::after { content:'DEMO \2192'; position:absolute; bottom:14px; right:20px; font:700 14px/1 var(--sans); letter-spacing:.15em; color:var(--red); }
+  .feat-card.demo:hover { background:var(--black); transform:translate(-4px,-4px); box-shadow:7px 7px 0 var(--red); }
+  .feat-card.demo:hover .feat-tag  { color:var(--red); }
+  .feat-card.demo:hover .feat-title { color:var(--bg); }
+  .feat-card.demo:hover .feat-desc  { color:rgba(255,254,242,.65); }
+  .feat-card.demo:hover::after { color:rgba(255,45,0,.8); }
+  .feat-tag   { font:700 14px/1 var(--sans); letter-spacing:.2em; color:var(--red); text-transform:uppercase; }
+  .feat-title { font:700 32px/1.1 var(--sans); color:var(--black); }
+  .feat-desc  { font:400 20px/1.6 var(--sans); color:#555; }
+  .s3-strip { display:flex; border:var(--b); margin-bottom:56px; flex-shrink:0; }
+  .strip-item { flex:1; border-right:var(--b); padding:18px 28px; display:flex; flex-direction:column; gap:6px; }
+  .strip-item:last-child { border-right:none; }
+  .strip-num  { font:700 italic 44px/1 var(--serif); color:var(--red); }
+  .strip-lbl  { font:400 18px/1 var(--sans); color:var(--muted); }
+
+  /* ═══════════════════════════════════════════════ */
+  /* SLIDE 4 — AI Workflow (Telegram mockup)         */
+  /* ═══════════════════════════════════════════════ */
+  .s4-header { padding:44px 0 0; flex-shrink:0; }
+  .s4-cols { flex:1; display:flex; border-top:var(--b); margin-top:18px; margin-bottom:56px; min-height:0; }
+
+  /* Telegram pane */
+  .tg-pane { flex:0 0 42%; background:#0f1923; border-right:var(--b); display:flex; flex-direction:column; overflow:hidden; }
+  .tg-hdr  { background:#17212b; padding:18px 24px; display:flex; align-items:center; gap:16px; border-bottom:1px solid rgba(255,255,255,.07); flex-shrink:0; }
+  .tg-av   { width:46px; height:46px; background:var(--red); display:flex; align-items:center; justify-content:center; font:700 20px/1 var(--sans); color:#fff; flex-shrink:0; }
+  .tg-bot-name { font:600 22px/1 var(--sans); color:#fff; }
+  .tg-bot-sub  { font:400 15px/1 var(--sans); color:#64b5f6; margin-top:4px; }
+  .tg-chat { flex:1; padding:22px 20px 10px; display:flex; flex-direction:column; gap:14px; overflow:hidden; justify-content:flex-end; }
+  /* Messages: hidden by default, revealed by JS */
+  .tg-msg  { display:flex; flex-direction:column; max-width:84%; opacity:0; transform:translateY(10px); transition:opacity .35s ease, transform .35s ease; }
+  .tg-msg.u { align-self:flex-end; align-items:flex-end; }
+  .tg-msg.b { align-self:flex-start; align-items:flex-start; }
+  .tg-msg.show { opacity:1; transform:none; }
+  .tg-bubble { padding:13px 18px; font:400 18px/1.55 var(--sans); }
+  .tg-msg.u .tg-bubble { background:#2b5278; color:#e8f0f8; border-radius:14px 14px 3px 14px; }
+  .tg-msg.b .tg-bubble { background:#182533; color:#d4e0ec; border-radius:14px 14px 14px 3px; }
+  .tg-msg.b .tg-bubble.ok { border-left:3px solid #4caf7d; }
+  .tg-msg.b .tg-bubble.ig { border-left:3px solid var(--red); }
+  .tg-time  { font:400 13px/1 var(--sans); color:rgba(255,255,255,.28); margin-top:5px; padding:0 5px; }
+  .tg-link  { color:#64b5f6; }
+  /* Typing indicator */
+  .tg-typing { align-self:flex-start; display:flex; align-items:center; gap:6px; background:#182533; padding:14px 18px; border-radius:14px 14px 14px 3px; opacity:0; transition:opacity .25s; height:48px; }
+  .tg-typing.show { opacity:1; }
+  .tg-typing-dot { width:8px; height:8px; background:#64b5f6; border-radius:50%; animation:tdot 1.2s infinite; }
+  .tg-typing-dot:nth-child(2){animation-delay:.2s} .tg-typing-dot:nth-child(3){animation-delay:.4s}
+  @keyframes tdot { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-5px)} }
+  /* Play / replay bar */
+  .tg-bar { background:#17212b; padding:14px 20px; border-top:1px solid rgba(255,255,255,.07); flex-shrink:0; display:flex; align-items:center; gap:14px; }
+  .tg-play { background:var(--red); color:#fff; border:none; padding:10px 22px; font:700 15px/1 var(--sans); letter-spacing:.05em; cursor:pointer; transition:opacity .2s; }
+  .tg-play:hover { opacity:.85; }
+  .tg-play:disabled { opacity:.4; cursor:default; }
+  .tg-status { font:italic 15px/1 var(--sans); color:rgba(255,255,255,.35); }
+
+  /* Results pane */
+  .res-pane { flex:1; display:flex; flex-direction:column; }
+  .res-section { flex:1; display:flex; flex-direction:column; gap:14px; opacity:0; transform:translateY(14px); transition:opacity .5s ease, transform .5s ease; }
+  .res-section.show { opacity:1; transform:none; }
+  .res-blog { padding:30px 38px; border-bottom:var(--b); }
+  .res-ig   { padding:26px 38px; }
+  .res-tag  { font:700 14px/1 var(--sans); letter-spacing:.22em; color:var(--red); text-transform:uppercase; margin-bottom:14px; }
+  .res-blog-title   { font:700 italic 34px/1.15 var(--serif); color:var(--black); margin-bottom:12px; }
+  .res-blog-url     { font:600 18px/1 var(--sans); color:var(--red); background:#fff0ee; padding:10px 18px; border:2px solid var(--red); display:inline-block; margin-bottom:12px; }
+  .res-blog-excerpt { font:400 19px/1.6 var(--sans); color:#555; }
+  .res-ig-cards { display:flex; gap:16px; flex:1; min-height:0; }
+  .ig-card { flex:1; border:var(--b); padding:18px 20px; display:flex; flex-direction:column; gap:9px; }
+  .ig-card-type { font:700 12px/1 var(--sans); letter-spacing:.2em; color:var(--muted); text-transform:uppercase; }
+  .ig-card-text { font:400 17px/1.6 var(--sans); color:#333; flex:1; overflow:hidden; }
+  .ig-card-tags { font:600 15px/1.4 var(--sans); color:var(--red); }
+
+  /* ═══════════════════════════════════════════════ */
+  /* SLIDE 5 — Dialogo aperto                        */
+  /* ═══════════════════════════════════════════════ */
+  #slide-5 { overflow:hidden; }
+  .s5-bg { position:absolute; right:0; top:0; width:26%; height:100%; background:var(--black); border-left:var(--b); z-index:0; }
+  .s5-content { position:relative; z-index:1; flex:1; display:flex; flex-direction:column; justify-content:center; gap:26px; padding-bottom:56px; max-width:72%; }
+  .s5-q   { font:700 46px/1.15 var(--serif); color:var(--black); }
+  .s5-q span { color:var(--red); }
+  .s5-sub { font:italic 22px/1.5 var(--sans); color:var(--muted); }
+  .s5-contacts { display:flex; border:var(--b); }
+  .contact-card { flex:1; padding:28px 32px; border-right:var(--b); }
+  .contact-card:last-child { border-right:none; }
+  .contact-name { font:700 28px/1 var(--serif); color:var(--black); }
+  .contact-url  { font:600 22px/1 var(--sans); color:var(--red); margin-top:6px; }
+  .contact-desc { font:400 17px/1 var(--sans); color:var(--muted); margin-top:6px; }
+  .s5-wm { position:absolute; bottom:22px; right:68px; font:400 13px/1 var(--sans); color:var(--dimmed); z-index:2; }
+
+  /* ═══════════════════════════════════════════════ */
+  /* MODALS — fixed on real viewport, not deck       */
+  /* ═══════════════════════════════════════════════ */
+  .modal-overlay {
+    position: fixed; inset:0;
+    background: rgba(26,26,26,.92);
+    z-index: 200; display:none;
+    align-items:center; justify-content:center;
+    backdrop-filter:blur(5px);
+    padding: 3vh 3vw;
+  }
+  .modal-overlay.open { display:flex; }
+  .modal-box {
+    background:var(--bg); border:3px solid var(--black);
+    box-shadow: min(14px,1vw) min(14px,1vw) 0 var(--black);
+    width: 88vw; height: 84vh;
+    display:flex; flex-direction:column;
+    overflow: hidden;
+  }
+  .modal-hdr {
+    padding: 2vh 3vw; border-bottom: 3px solid var(--black);
+    display:flex; justify-content:space-between; align-items:flex-start;
+    background:var(--black); color:var(--bg); flex-shrink:0;
+  }
+  .modal-hdr-tag   { font: 700 clamp(9px,.7vw,14px)/1 var(--sans); letter-spacing:.3em; color:var(--red); margin-bottom:.5vh; }
+  .modal-hdr-title { font: 700 italic clamp(20px,2vw,40px)/1 var(--serif); color:var(--bg); }
+  .modal-close { background:none; border:none; color:#888; font-size:clamp(20px,2vw,40px); cursor:pointer; line-height:1; transition:color .2s; margin-left:2vw; flex-shrink:0; }
+  .modal-close:hover { color:var(--red); }
+  .modal-body { padding:2vh 3vw; flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:1.5vh; }
+
+  /* URL bar */
+  .url-bar { display:flex; align-items:center; gap:.8vw; background:#f0efe4; border:1px solid #ccc; padding:.6vh 1.2vw; flex-shrink:0; font:400 clamp(10px,.85vw,17px)/1 var(--sans); color:var(--muted); }
+  .url-dot { width:clamp(7px,.7vw,14px); height:clamp(7px,.7vw,14px); background:var(--red); flex-shrink:0; }
+
+  /* Speaking phases */
+  .sp-phase { display:none; }
+  .sp-phase.active { display:flex; flex-direction:column; gap:1.5vh; flex:1; }
+  .task-card { background:#f0efe4; border:3px solid var(--black); padding:1.8vh 2vw; flex-shrink:0; }
+  .task-tag  { font:700 clamp(9px,.7vw,14px)/1 var(--sans); letter-spacing:.3em; color:var(--red); margin-bottom:.8vh; }
+  .task-q    { font:700 clamp(16px,1.6vw,32px)/1.2 var(--serif); color:var(--black); margin-bottom:.8vh; }
+  .task-pts  { font:400 clamp(12px,1.1vw,22px)/1.8 var(--sans); color:#555; }
+  .task-pts span { display:block; padding-left:1.2vw; }
+  .task-note { font:italic clamp(11px,.9vw,18px)/1.4 var(--sans); color:var(--muted); margin-top:.8vh; border-top:1px solid #ccc; padding-top:.6vh; }
+  .rec-bar   { display:flex; align-items:center; gap:1.2vw; background:var(--black); padding:1.2vh 2vw; color:var(--bg); flex-shrink:0; }
+  .rec-dot   { width:clamp(10px,.9vw,18px); height:clamp(10px,.9vw,18px); background:var(--red); flex-shrink:0; animation:blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .rec-label { font:700 clamp(13px,1.1vw,22px)/1 var(--sans); }
+  .rec-timer { font:700 italic clamp(20px,2vw,40px)/1 var(--serif); color:var(--red); margin-left:auto; }
+  .waveform  { display:flex; align-items:center; gap:clamp(2px,.3vw,6px); height:clamp(30px,3.5vh,70px); flex:1; }
+  .wv-bar    { flex:1; background:var(--red); opacity:.8; animation:wave .7s ease-in-out infinite; }
+  @keyframes wave { 0%,100%{transform:scaleY(.2)} 50%{transform:scaleY(1)} }
+  .wv-bar:nth-child(2n){animation-delay:.1s} .wv-bar:nth-child(3n){animation-delay:.2s}
+  .wv-bar:nth-child(5n){animation-delay:.15s} .wv-bar:nth-child(7n){animation-delay:.25s}
+  .proc-row { display:flex; align-items:center; gap:1.2vw; padding:.9vh 0; border-bottom:1px solid #e0dfda; font:400 clamp(13px,1.1vw,22px)/1 var(--sans); color:#555; transition:opacity .4s; }
+  .proc-row:last-child { border-bottom:none; }
+  .proc-spin { width:clamp(13px,1.1vw,22px); height:clamp(13px,1.1vw,22px); border:2px solid #ddd; border-top-color:var(--red); border-radius:50%; animation:spin .8s linear infinite; flex-shrink:0; }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  /* Score reveal */
+  .score-hero { text-align:center; padding:2.5vh 2vw; background:var(--black); flex-shrink:0; }
+  .score-hero-lbl  { font:700 clamp(9px,.7vw,14px)/1 var(--sans); letter-spacing:.3em; color:var(--red); margin-bottom:.8vh; }
+  .score-hero-num  { font:700 italic clamp(70px,9vw,180px)/1 var(--serif); color:var(--bg); }
+  .score-hero-num span { color:var(--red); }
+  .score-hero-desc { font:400 clamp(12px,1.1vw,22px)/1 var(--sans); color:#888; margin-top:.6vh; }
+  .crit-grid { display:grid; grid-template-columns:1fr 1fr; border:3px solid var(--black); flex-shrink:0; }
+  .crit-item { padding:1.2vh 1.8vw; border-right:3px solid var(--black); border-bottom:3px solid var(--black); display:flex; justify-content:space-between; align-items:center; }
+  .crit-item:nth-child(2n){border-right:none} .crit-item:nth-child(3),.crit-item:nth-child(4){border-bottom:none}
+  .crit-name  { font:400 clamp(12px,1.1vw,22px)/1 var(--sans); color:var(--muted); }
+  .crit-score { font:700 italic clamp(24px,2.5vw,50px)/1 var(--serif); color:var(--red); }
+  .ai-fb { background:#f0efe4; border:3px solid var(--black); padding:1.5vh 2vw; flex-shrink:0; }
+  .ai-fb-lbl { font:700 clamp(8px,.65vw,13px)/1 var(--sans); letter-spacing:.3em; color:var(--red); margin-bottom:.7vh; }
+  .ai-fb-txt { font:400 clamp(13px,1.1vw,22px)/1.7 var(--sans); color:#444; }
+  .ai-fb-txt strong { color:var(--black); }
+
+  /* Writing */
+  .w-cols  { display:flex; gap:2vw; flex:1; min-height:0; }
+  .w-essay { flex:1; min-width:0; display:flex; flex-direction:column; gap:1.2vh; }
+  .w-fb    { flex:1; min-width:0; display:flex; flex-direction:column; gap:1vh; }
+  .essay-prompt { background:#f0efe4; border:3px solid var(--black); padding:1.2vh 1.6vw; flex-shrink:0; font:400 clamp(11px,1vw,20px)/1.65 var(--sans); color:#444; }
+  .essay-text   { background:#fff; border:3px solid var(--black); padding:1.2vh 1.6vw; font:400 clamp(11px,1vw,20px)/1.85 var(--sans); color:#333; flex:1; overflow-y:auto; min-height:0; }
+  .hl-g { background:rgba(0,160,60,.12); border-bottom:2px solid rgba(0,160,60,.5); }
+  .hl-y { background:rgba(255,180,0,.12); border-bottom:2px solid rgba(255,180,0,.6); }
+  .hl-r { background:rgba(255,45,0,.10); border-bottom:2px solid rgba(255,45,0,.5); }
+  .w-score-box { border:3px solid var(--black); background:var(--black); text-align:center; padding:1.5vh 2vw; flex-shrink:0; }
+  .w-band     { font:700 italic clamp(50px,6vw,120px)/1 var(--serif); color:var(--red); }
+  .w-band-lbl { font:700 clamp(9px,.7vw,14px)/1 var(--sans); letter-spacing:.3em; color:#888; margin-top:.4vh; }
+  .fb-items   { flex:1; display:flex; flex-direction:column; border:3px solid var(--black); min-height:0; }
+  .fb-item    { flex:1; padding:clamp(8px,.85vw,18px) clamp(10px,1.1vw,22px); border-bottom:3px solid var(--black); display:flex; flex-direction:column; justify-content:center; gap:.3vh; }
+  .fb-item:last-child { border-bottom:none; }
+  .fb-hd  { display:flex; justify-content:space-between; align-items:baseline; }
+  .fb-lbl { font:700 clamp(9px,.7vw,14px)/1 var(--sans); letter-spacing:.12em; color:var(--muted); }
+  .fb-sc  { font:700 italic clamp(22px,2.3vw,46px)/1 var(--serif); color:var(--red); }
+  .fb-txt { font:400 clamp(11px,.95vw,19px)/1.5 var(--sans); color:#555; }
+  .legend { display:flex; gap:1.5vw; flex-shrink:0; }
+  .legend-item { display:flex; align-items:center; gap:.5vw; font:400 clamp(10px,.85vw,17px)/1 var(--sans); color:var(--muted); }
+  .legend-dot  { width:clamp(10px,1vw,20px); height:clamp(5px,.5vw,10px); }
+</style>
+</head>
+<body>
+<div class="shell">
+<div class="deck" id="deck">
+
+  <div class="slide-num" id="counter">1 / 5</div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- SLIDE 1 — Bio + Timeline                    -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="slide active" id="slide-1">
+    <div class="s1-header">
+      <img class="s1-avatar" src="https://thinkingstudio.eu/assets/mario-moschetta-7daHGY8g.jpg" alt="Mario Moschetta" onerror="this.style.display='none'">
+      <div>
+        <div class="s1-name">Mario Moschetta</div>
+        <div class="s1-sub">Imprenditore &nbsp;&middot;&nbsp; Docente &nbsp;&middot;&nbsp; Content Creator &nbsp;&nbsp;<em>AI-native</em></div>
+      </div>
+    </div>
+    <div class="divider-h"></div>
+    <div class="s1-layout">
+      <div class="s1-main">
+        <div class="tl-wrap">
+          <div class="tl-sec"><span class="t-label">Percorso</span></div>
+          <div class="timeline">
+            <div class="tl-track"></div>
+            <div class="tl-nodes">
+              <div class="tl-node">
+                <div class="tl-dot"></div>
+                <div class="tl-lbl"><span class="tl-yr">2017</span><span class="tl-nm">Bocconi</span><span class="tl-dt">Marketing Mgmt</span></div>
+              </div>
+              <div class="tl-node">
+                <div class="tl-dot"></div>
+                <div class="tl-lbl"><span class="tl-yr">2018</span><span class="tl-nm">PwC</span><span class="tl-dt">Customer Exp.</span></div>
+              </div>
+              <div class="tl-node">
+                <div class="tl-dot"></div>
+                <div class="tl-lbl"><span class="tl-yr">2019</span><span class="tl-nm">Reckitt</span><span class="tl-dt">E-commerce</span></div>
+              </div>
+              <div class="tl-node">
+                <div class="tl-dot"></div>
+                <div class="tl-lbl"><span class="tl-yr">2020</span><span class="tl-nm">Webidoo</span><span class="tl-dt">Business Dev.</span></div>
+              </div>
+              <div class="tl-node">
+                <div class="tl-dot"></div>
+                <div class="tl-lbl"><span class="tl-yr">2021</span><span class="tl-nm">Basement11</span><span class="tl-dt">Software House</span></div>
+              </div>
+              <div class="tl-node">
+                <div class="tl-dot"></div>
+                <div class="tl-lbl"><span class="tl-yr">2022</span><span class="tl-nm">Fyblo</span><span class="tl-dt">Fintech &middot; Exit</span></div>
+              </div>
+              <div class="tl-node">
+                <div class="tl-dot"></div>
+                <div class="tl-lbl"><span class="tl-yr">2024</span><span class="tl-nm">Way2IELTS</span><span class="tl-dt">EdTech AI</span></div>
+              </div>
+              <div class="tl-node">
+                <div class="tl-dot cur"></div>
+                <div class="tl-lbl"><span class="tl-yr">2026</span><span class="tl-nm bold">Thinking Studio</span><span class="tl-dt">AI Agency</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="s1-footer">Milano &nbsp;&middot;&nbsp; Bocconi &nbsp;&middot;&nbsp; AI-native</div>
+      </div>
+      <div class="s1-img-panel">
+        <img src="https://thinkingstudio.eu/assets/mario-moschetta-7daHGY8g.jpg" alt="Mario Moschetta">
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- SLIDE 2 — L'AI nella mia vita               -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="slide" id="slide-2">
+    <div class="s2-header">
+      <div class="t-h2">L'AI nella mia vita.</div>
+      <div style="font:italic 24px/1 var(--serif);color:var(--red);margin-top:8px;">Molto prima di ChatGPT.</div>
+    </div>
+    <div class="s2-wrap">
+      <div class="s2-grid">
+        <div class="bcard"><span class="t-overline">Liceo</span><div class="t-h3" style="margin:8px 0;">Il libro che ha cambiato tutto</div><div class="t-body">"How a Robot Will Steal Your Job" &mdash; l'automazione non era fantascienza, era imminente.</div></div>
+        <div class="bcard"><span class="t-overline">Bocconi</span><div class="t-h3" style="margin:8px 0;">Tesi su AI e Marketing</div><div class="t-body">Ricerca applicata: chatbot, personalizzazione, futuro del customer journey.</div></div>
+        <div class="bcard"><span class="t-overline">2021&ndash;2023</span><div class="t-h3" style="margin:8px 0;">I limiti del dev tradizionale</div><div class="t-body">Ho fondato aziende. Costi e tempi dello sviluppo erano il vincolo numero uno.</div></div>
+        <div class="bcard"><span class="t-overline">2023&ndash;Oggi</span><div class="t-h3" style="margin:8px 0;">GPT-4, Claude, coding agents</div><div class="t-body">Tutto diventa reale. Prodotti complessi in tempi prima impensabili.</div></div>
+      </div>
+      <div class="s2-img-col">
+        <img src="images/slide2-ai-life.jpg" alt="">
+      </div>
+    </div>
+    <div class="s2-footer">L'AI non &egrave; arrivata con ChatGPT. Per me era gi&agrave; il centro di tutto.</div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- SLIDE 3 — Way2IELTS                         -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="slide" id="slide-3">
+    <div class="s3-header" style="display:flex;align-items:flex-start;justify-content:space-between;gap:40px;">
+      <div>
+        <div class="t-h2">Way2IELTS</div>
+        <div class="t-label" style="margin-top:10px;letter-spacing:.1em;">Preparazione IELTS con AI generativa — dalla voce al testo, in tempo reale</div>
+      </div>
+      <div style="width:220px;height:110px;border:var(--b);overflow:hidden;flex-shrink:0;">
+        <img src="images/slide3-ielts.jpg" style="width:100%;height:100%;object-fit:cover;display:block;" alt="">
+      </div>
+    </div>
+    <div class="s3-feat-grid">
+      <div class="feat-card demo" onclick="openModal('writing-modal')">
+        <span class="feat-tag">Writing</span>
+        <div class="feat-title">Correzione essay con AI</div>
+        <div class="feat-desc">L'AI valuta ogni testo su 4 criteri ufficiali IELTS (Task Response, Coherence, Lexical, Grammar) con feedback riga per riga in italiano.</div>
+      </div>
+      <div class="feat-card demo" onclick="openModal('speaking-modal')">
+        <span class="feat-tag">Speaking</span>
+        <div class="feat-title">Analisi vocale in tempo reale</div>
+        <div class="feat-desc">Whisper trascrive la risposta, l'AI assegna band score su fluency, lessico e pronuncia. Risultato in meno di 10 secondi, nessun tutor umano.</div>
+      </div>
+      <div class="feat-card">
+        <span class="feat-tag">Listening</span>
+        <div class="feat-title">Audio generati con TTS</div>
+        <div class="feat-desc">Tracce audio create con modelli text-to-speech per simulare accento e ritmo dell'esame reale. Domande a scelta multipla e completamento automatico.</div>
+      </div>
+      <div class="feat-card">
+        <span class="feat-tag">Reading &amp; Vocab</span>
+        <div class="feat-title">600+ esercizi adattivi</div>
+        <div class="feat-desc">Percorso personalizzato basato sul livello corrente. L'AI identifica i punti deboli e concentra la pratica dove serve per salire di band.</div>
+      </div>
+    </div>
+    <div class="s3-strip">
+      <div class="strip-item"><div class="strip-num">3.000+</div><div class="strip-lbl">Utenti attivi</div></div>
+      <div class="strip-item"><div class="strip-num">7.5</div><div class="strip-lbl">Band score medio</div></div>
+      <div class="strip-item"><div class="strip-num">5%</div><div class="strip-lbl">Conversion rate</div></div>
+      <div class="strip-item"><div class="strip-num">&lt;&nbsp;10s</div><div class="strip-lbl">Risposta AI</div></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- SLIDE 4 — AI Workflow (interactive Telegram) -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="slide" id="slide-4">
+    <div class="s4-header">
+      <div class="t-h2">Come l&rsquo;AI cambia il lavoro quotidiano</div>
+    </div>
+    <div class="s4-cols">
+
+      <!-- Telegram chat mockup -->
+      <div class="tg-pane">
+        <div class="tg-hdr">
+          <div class="tg-av">AI</div>
+          <div>
+            <div class="tg-bot-name">Assistente Way2IELTS</div>
+            <div class="tg-bot-sub">bot &bull; online</div>
+          </div>
+        </div>
+        <div class="tg-chat" id="tg-chat">
+          <div class="tg-msg u" id="tg-m1">
+            <div class="tg-bubble">Pubblica un articolo sul blog:<br>"5 errori che fai nel Speaking IELTS"</div>
+            <div class="tg-time">10:14</div>
+          </div>
+          <div class="tg-typing" id="tg-typing1">
+            <div class="tg-typing-dot"></div><div class="tg-typing-dot"></div><div class="tg-typing-dot"></div>
+          </div>
+          <div class="tg-msg b" id="tg-m2">
+            <div class="tg-bubble ok">&#x2705; Articolo pubblicato!<br><span class="tg-link">way2ielts.com/blog/5-errori-speaking-ielts</span><br><br><span style="font-size:16px;color:rgba(255,255,255,.5);">920 parole &bull; SEO ottimizzato &bull; Immagine generata</span></div>
+            <div class="tg-time">10:14</div>
+          </div>
+          <div class="tg-msg u" id="tg-m3">
+            <div class="tg-bubble">Perfetto. Genera anche i contenuti Instagram per promuoverlo</div>
+            <div class="tg-time">10:15</div>
+          </div>
+          <div class="tg-typing" id="tg-typing2">
+            <div class="tg-typing-dot"></div><div class="tg-typing-dot"></div><div class="tg-typing-dot"></div>
+          </div>
+          <div class="tg-msg b" id="tg-m4">
+            <div class="tg-bubble ig">&#x1F4F2; Pronti! Carosello 6 slide + Stories 3 frame<br>Caption e hashtag inclusi &rarr;</div>
+            <div class="tg-time">10:15</div>
+          </div>
+        </div>
+        <div class="tg-bar">
+          <button class="tg-play" id="tg-play-btn" onclick="playS4()">&#9654; Avvia demo</button>
+          <span class="tg-status" id="tg-status"></span>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="res-pane">
+        <div class="res-section res-blog" id="res-blog">
+          <div class="res-tag">&#x2192; Blog post pubblicato</div>
+          <div class="res-blog-title">"5 Errori che Fai nel Speaking IELTS<br>(e Come Correggerli)"</div>
+          <div class="res-blog-url">way2ielts.com/blog/5-errori-speaking-ielts</div>
+          <div class="res-blog-excerpt">Ogni anno migliaia di candidati perdono punti preziosi nel Speaking per gli stessi errori ripetibili. Scopri quali sono e come evitarli con la pratica AI&hellip;</div>
+        </div>
+        <div class="res-section res-ig" id="res-ig">
+          <div class="res-tag">&#x2192; Contenuti Instagram generati</div>
+          <div class="res-ig-cards">
+            <div class="ig-card">
+              <div class="ig-card-type">Carosello &bull; 6 slide</div>
+              <div class="ig-card-text">Slide 1: "Stai sbagliando il Speaking IELTS senza saperlo &#x1F399;"<br>Slide 2: Errore #1 — Rispondere troppo in fretta<br>Slide 3: Errore #2 — Usare sempre le stesse parole&hellip;</div>
+              <div class="ig-card-tags">#IELTS #Speaking #EnglishTips</div>
+            </div>
+            <div class="ig-card">
+              <div class="ig-card-type">Stories &bull; 3 frame</div>
+              <div class="ig-card-text">Frame 1: "Sai qual &egrave; l&rsquo;errore #1 nel Speaking IELTS? &#x1F447;"<br>Frame 2: Rispondere senza struttura &mdash; swipe up<br>Frame 3: CTA &rarr; Prova gratis su Way2IELTS</div>
+              <div class="ig-card-tags">#IELTSPrep #StudyEnglish</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ -->
+  <!-- SLIDE 5 — Dialogo aperto                    -->
+  <!-- ═══════════════════════════════════════════ -->
+  <div class="slide" id="slide-5">
+    <div class="s5-bg" style="overflow:hidden;">
+      <img src="images/slide5-closing.jpg" style="width:100%;height:100%;object-fit:cover;opacity:.35;display:block;" alt="">
+    </div>
+    <div class="s5-content">
+      <div class="s5-q">"Voi quanto tempo ci mettete per<br><span>attivare un nuovo strumento AI?"</span></div>
+      <div class="s5-sub">Burocrazia? IT? Legal? Diffidenza interna? Parliamone.</div>
+      <div class="divider-h" style="margin:6px 0;"></div>
+      <div class="t-label" style="margin-bottom:12px;">[ Contatti ]</div>
+      <div class="s5-contacts">
+        <div class="contact-card"><div class="contact-name">Thinking Studio</div><div class="contact-url">thinkingstudio.eu</div><div class="contact-desc">AI-native development agency</div></div>
+        <div class="contact-card"><div class="contact-name">Way2IELTS</div><div class="contact-url">way2ielts.com</div><div class="contact-desc">AI-powered IELTS preparation</div></div>
+        <div class="contact-card"><div class="contact-name">Mario Moschetta</div><div class="contact-url">mario@thinkingstudio.eu</div><div class="contact-desc">+39 348 571 4055</div></div>
+      </div>
+    </div>
+    <div class="s5-wm">Mario Moschetta</div>
+  </div>
+
+  <!-- Nav -->
+  <nav class="controls">
+    <button class="ctrl-btn" onclick="navigate(-1)">&larr;</button>
+    <div class="dots" id="dots"></div>
+    <button class="ctrl-btn" onclick="navigate(1)">&rarr;</button>
+  </nav>
+
+</div><!-- .deck -->
+</div><!-- .shell -->
+
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- MODAL — SPEAKING (outside .deck, no transform)  -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="modal-overlay" id="speaking-modal">
+  <div class="modal-box">
+    <div class="modal-hdr">
+      <div>
+        <div class="modal-hdr-tag">WAY2IELTS &mdash; SPEAKING TEST</div>
+        <div class="modal-hdr-title">Part 2 &mdash; Long Turn</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('speaking-modal')">&#x2715;</button>
+    </div>
+    <div class="modal-body">
+      <div class="url-bar"><div class="url-dot"></div><span>app.way2ielts.com / speaking / practice / part-2</span></div>
+
+      <!-- Phase 1: Ready -->
+      <div class="sp-phase active" id="sp-p1">
+        <div class="task-card">
+          <div class="task-tag">TASK CARD &mdash; PART 2</div>
+          <div class="task-q">Describe a skill you would like to learn.</div>
+          <div class="task-pts">You should say:<span>&bull; what skill it is</span><span>&bull; why you want to learn it</span><span>&bull; how you plan to learn it</span><span>&bull; and explain how this skill would benefit your life</span></div>
+          <div class="task-note">Hai 1 minuto per prepararti, poi parla per 1&ndash;2 minuti.</div>
+        </div>
+        <div style="display:flex;gap:1.2vw;align-items:center;flex-shrink:0;">
+          <div style="flex:1;background:#f0efe4;border:1px solid #ccc;padding:1.2vh 1.6vw;font:400 clamp(12px,1vw,20px)/1 var(--sans);color:var(--muted);">
+            Preparazione: <span id="prep-t" style="color:var(--red);font:700 italic clamp(16px,1.6vw,32px)/1 var(--serif);">1:00</span>
+          </div>
+          <button class="bbtn" onclick="startRec()" style="font-size:clamp(12px,1.1vw,22px);padding:1.2vh 2.5vw;">&bull; INIZIA A PARLARE</button>
+        </div>
+      </div>
+
+      <!-- Phase 2: Recording -->
+      <div class="sp-phase" id="sp-p2">
+        <div class="task-card" style="flex-shrink:0;">
+          <div class="task-tag">IN CORSO &mdash; PART 2</div>
+          <div class="task-q">Describe a skill you would like to learn.</div>
+        </div>
+        <div class="rec-bar">
+          <div class="rec-dot"></div>
+          <span class="rec-label">RECORDING</span>
+          <div class="waveform" id="waveform"></div>
+          <div class="rec-timer" id="rec-t">0:00</div>
+        </div>
+        <div style="text-align:center;flex-shrink:0;">
+          <button class="bbtn" style="background:transparent;color:var(--muted);border-color:#ccc;font-size:clamp(12px,1.1vw,22px);" onclick="stopRec()">&#9632; STOP</button>
+        </div>
+      </div>
+
+      <!-- Phase 3: Processing -->
+      <div class="sp-phase" id="sp-p3">
+        <div style="font:italic clamp(18px,1.8vw,36px)/1 var(--serif);color:var(--black);flex-shrink:0;">Analisi AI in corso&hellip;</div>
+        <div class="proc-row"><div class="proc-spin"></div><span>Trascrizione audio (Whisper)&hellip;</span></div>
+        <div class="proc-row" id="pr2" style="opacity:.2;"><div class="proc-spin"></div><span>Valutazione fluency &amp; coherence&hellip;</span></div>
+        <div class="proc-row" id="pr3" style="opacity:.2;border-bottom:none;"><div class="proc-spin"></div><span>Calcolo band score&hellip;</span></div>
+      </div>
+
+      <!-- Phase 4: Score -->
+      <div class="sp-phase" id="sp-p4">
+        <div class="score-hero">
+          <div class="score-hero-lbl">OVERALL BAND SCORE</div>
+          <div class="score-hero-num"><span>7</span>.0</div>
+          <div class="score-hero-desc">Good User &mdash; operational command of the language</div>
+        </div>
+        <div class="crit-grid">
+          <div class="crit-item"><span class="crit-name">Fluency &amp; Coherence</span><span class="crit-score">7.0</span></div>
+          <div class="crit-item"><span class="crit-name">Lexical Resource</span><span class="crit-score">7.5</span></div>
+          <div class="crit-item"><span class="crit-name">Grammatical Range</span><span class="crit-score">6.5</span></div>
+          <div class="crit-item"><span class="crit-name">Pronunciation</span><span class="crit-score">7.0</span></div>
+        </div>
+        <div class="ai-fb">
+          <div class="ai-fb-lbl">FEEDBACK AI &mdash; ITALIANO</div>
+          <div class="ai-fb-txt">Ottima risposta! Hai mantenuto una <strong>buona fluidit&agrave;</strong> per quasi tutta la durata. Il lessico &egrave; <strong>vario e preciso</strong> ("enhance", "acquire", "long-term benefit"). Lavora sulla <strong>variet&agrave; delle strutture grammaticali</strong>: includi condizionali e relative clauses. La pronuncia &egrave; chiara; attenzione a "particularly".</div>
+        </div>
+        <div style="text-align:center;flex-shrink:0;">
+          <button class="bbtn" style="background:transparent;color:var(--black);font-size:clamp(12px,1.1vw,22px);" onclick="resetSpeaking()">&#8635; RIPROVA</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- MODAL — WRITING (outside .deck, no transform)   -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="modal-overlay" id="writing-modal">
+  <div class="modal-box">
+    <div class="modal-hdr">
+      <div>
+        <div class="modal-hdr-tag">WAY2IELTS &mdash; WRITING EVALUATION</div>
+        <div class="modal-hdr-title">Task 2 &mdash; Essay Correction</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('writing-modal')">&#x2715;</button>
+    </div>
+    <div class="modal-body">
+      <div class="url-bar"><div class="url-dot"></div><span>app.way2ielts.com / writing / evaluation / task-2</span></div>
+      <div class="w-cols">
+        <div class="w-essay">
+          <div class="t-overline" style="flex-shrink:0;">Testo inviato &mdash; Task 2 (287 words)</div>
+          <div class="essay-prompt"><strong style="color:var(--red);">PROMPT:</strong> Some people think that governments should spend money on art, while others believe this money should be used for public services. Discuss both views and give your own opinion.</div>
+          <div class="essay-text">
+            <p>In recent years, there has been considerable debate about <span class="hl-g">whether public funds should be allocated to the arts or to essential services</span>. While both sides have merit, I believe a balanced approach is necessary.</p><br>
+            <p>On the one hand, <span class="hl-y">arts and culture play a vital role in society. They enrich our lives, preserve heritage, and stimulate creativity.</span> Furthermore, <span class="hl-r">government investment in art can creates jobs in the creative industries and can boost tourism.</span> Cities like Vienna and Florence attract millions of visitors each year.</p><br>
+            <p>On the other hand, <span class="hl-g">public services such as healthcare, education, and transportation are fundamental to the well-being of citizens.</span> Many argue that in times of economic hardship, these necessities should take priority. <span class="hl-y">A government that neglects basic infrastructure risks widening social inequality.</span></p><br>
+            <p>In my opinion, <span class="hl-r">the two areas do not need to be mutually exclusive.</span> Governments can dedicate a small but meaningful percentage of the budget to cultural initiatives while ensuring that core services are adequately funded. <span class="hl-g">Moreover, partnerships with private sponsors can reduce the financial burden on the state.</span></p><br>
+            <p>In conclusion, rather than viewing arts and public services as competing priorities, policymakers should recognise their complementary nature and fund both in proportion to national needs.</p>
+          </div>
+          <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:rgba(0,160,60,.4);border-bottom:2px solid rgba(0,160,60,.6);"></div>Punto di forza</div>
+            <div class="legend-item"><div class="legend-dot" style="background:rgba(255,180,0,.3);border-bottom:2px solid rgba(255,180,0,.6);"></div>Da sviluppare</div>
+            <div class="legend-item"><div class="legend-dot" style="background:rgba(255,45,0,.2);border-bottom:2px solid rgba(255,45,0,.5);"></div>Errore</div>
+          </div>
+        </div>
+        <div class="w-fb">
+          <div class="w-score-box"><div class="w-band">7.5</div><div class="w-band-lbl">OVERALL BAND &mdash; TASK 2</div></div>
+          <div class="fb-items">
+            <div class="fb-item"><div class="fb-hd"><span class="fb-lbl">TASK RESPONSE</span><span class="fb-sc">8.0</span></div><div class="fb-txt">Posizione chiara, entrambe le views sviluppate. Conclusione coerente.</div></div>
+            <div class="fb-item"><div class="fb-hd"><span class="fb-lbl">COHERENCE &amp; COHESION</span><span class="fb-sc">7.5</span></div><div class="fb-txt">Buona progressione logica. Usa linking devices pi&ugrave; variegati ("Nevertheless", "In spite of this").</div></div>
+            <div class="fb-item"><div class="fb-hd"><span class="fb-lbl">LEXICAL RESOURCE</span><span class="fb-sc">7.5</span></div><div class="fb-txt">Lessico appropriato ("allocated", "complementary", "policymakers"). Evita ripetizioni di "can".</div></div>
+            <div class="fb-item"><div class="fb-hd"><span class="fb-lbl">GRAMMATICAL RANGE</span><span class="fb-sc">7.0</span></div><div class="fb-txt"><span style="color:var(--red);font-weight:600;">&#x2717; "can creates"</span> &rarr; "can create". Buon uso di relative clauses.</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+  // ── Scale deck to fill viewport ─────────────────
+  const deck = document.getElementById('deck');
+  function scaleDeck() {
+    const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    deck.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', scaleDeck);
+  scaleDeck();
+
+  // ── Slide navigation ─────────────────────────────
+  const slides = document.querySelectorAll('.slide');
+  const dotsEl = document.getElementById('dots');
+  const ctrEl  = document.getElementById('counter');
+  let cur = 0, busy = false;
+
+  slides.forEach((_, i) => {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i === 0 ? ' active' : '');
+    d.onclick = () => goTo(i);
+    dotsEl.appendChild(d);
+  });
+
+  function goTo(n) {
+    if (busy || n === cur) return;
+    busy = true;
+    slides[cur].classList.add('fade-out');
+    setTimeout(() => {
+      slides[cur].classList.remove('active', 'fade-out');
+      cur = ((n % slides.length) + slides.length) % slides.length;
+      slides[cur].classList.add('active');
+      dotsEl.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('active', i === cur));
+      ctrEl.textContent = (cur + 1) + ' / ' + slides.length;
+      busy = false;
+      // Auto-play slide 4 demo on enter
+      if (cur === 3) setTimeout(playS4, 400);
+    }, 220);
+  }
+  function navigate(d) { goTo(cur + d); }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') navigate(1);
+    if (e.key === 'ArrowLeft')  navigate(-1);
+    if (e.key === 'Escape') { closeModal('speaking-modal'); closeModal('writing-modal'); }
+  });
+
+  // ── Modals ───────────────────────────────────────
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+    if (id === 'speaking-modal') resetSpeaking();
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+    clearInterval(window._ri); clearInterval(window._pi);
+  }
+  document.querySelectorAll('.modal-overlay').forEach(m =>
+    m.addEventListener('click', e => { if (e.target === m) closeModal(m.id); })
+  );
+
+  // ── Slide 4 — Interactive Telegram demo ──────────
+  function resetS4() {
+    ['tg-m1','tg-m2','tg-m3','tg-m4'].forEach(id => document.getElementById(id).classList.remove('show'));
+    ['tg-typing1','tg-typing2'].forEach(id => document.getElementById(id).classList.remove('show'));
+    ['res-blog','res-ig'].forEach(id => document.getElementById(id).classList.remove('show'));
+    document.getElementById('tg-status').textContent = '';
+    const btn = document.getElementById('tg-play-btn');
+    btn.textContent = '\u25B6 Avvia demo';
+    btn.disabled = false;
+  }
+
+  function playS4() {
+    resetS4();
+    const btn = document.getElementById('tg-play-btn');
+    const status = document.getElementById('tg-status');
+    btn.disabled = true;
+
+    const seq = [
+      [500,  () => { document.getElementById('tg-m1').classList.add('show'); status.textContent = 'Messaggio inviato…'; }],
+      [1500, () => { document.getElementById('tg-typing1').classList.add('show'); status.textContent = 'L\'AI sta scrivendo l\'articolo…'; }],
+      [4200, () => {
+        document.getElementById('tg-typing1').classList.remove('show');
+        document.getElementById('tg-m2').classList.add('show');
+        document.getElementById('res-blog').classList.add('show');
+        status.textContent = 'Articolo pubblicato ✓';
+      }],
+      [5800, () => { document.getElementById('tg-m3').classList.add('show'); status.textContent = ''; }],
+      [7000, () => { document.getElementById('tg-typing2').classList.add('show'); status.textContent = 'L\'AI genera i contenuti IG…'; }],
+      [9600, () => {
+        document.getElementById('tg-typing2').classList.remove('show');
+        document.getElementById('tg-m4').classList.add('show');
+        document.getElementById('res-ig').classList.add('show');
+        status.textContent = 'Contenuti pronti ✓';
+        btn.textContent = '\u21BA Replay';
+        btn.disabled = false;
+      }],
+    ];
+    seq.forEach(([ms, fn]) => setTimeout(fn, ms));
+  }
+
+  // Auto-play when entering slide 4
+  document.addEventListener('DOMContentLoaded', () => resetS4());
+
+  // ── Speaking simulation ───────────────────────────
+  function showPhase(n) {
+    document.querySelectorAll('.sp-phase').forEach((p, i) => p.classList.toggle('active', i + 1 === n));
+  }
+  function resetSpeaking() {
+    clearInterval(window._ri); clearInterval(window._pi);
+    showPhase(1);
+    let p = 60;
+    document.getElementById('prep-t').textContent = '1:00';
+    window._pi = setInterval(() => {
+      p--;
+      document.getElementById('prep-t').textContent = Math.floor(p / 60) + ':' + String(p % 60).padStart(2, '0');
+      if (p <= 0) clearInterval(window._pi);
+    }, 1000);
+  }
+  function startRec() {
+    clearInterval(window._pi);
+    const wf = document.getElementById('waveform');
+    wf.innerHTML = '';
+    for (let i = 0; i < 26; i++) {
+      const b = document.createElement('div');
+      b.className = 'wv-bar';
+      b.style.animationDelay = (Math.random() * .6) + 's';
+      b.style.height = '100%';
+      wf.appendChild(b);
+    }
+    showPhase(2);
+    let s = 0;
+    document.getElementById('rec-t').textContent = '0:00';
+    window._ri = setInterval(() => {
+      s++;
+      document.getElementById('rec-t').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }, 1000);
+  }
+  function stopRec() {
+    clearInterval(window._ri);
+    showPhase(3);
+    document.getElementById('pr2').style.opacity = '.2';
+    document.getElementById('pr3').style.opacity = '.2';
+    let st = 0;
+    const a = setInterval(() => {
+      st++;
+      if (st === 1) document.getElementById('pr2').style.opacity = '1';
+      else if (st === 2) document.getElementById('pr3').style.opacity = '1';
+      else { clearInterval(a); setTimeout(() => showPhase(4), 600); }
+    }, 900);
+  }
+</script>
+</body>
+</html>
